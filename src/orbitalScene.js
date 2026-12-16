@@ -430,7 +430,19 @@
       this.cachedIsoField = null;
       this.isoMaterials = [];
       this._wasInsideShell = false;
+      this._insideBadgeDismissed = false;
       this.scene.add(this.isoGroup);
+
+      const closeBtn = document.getElementById('inside-shell-close');
+      if (closeBtn) {
+        closeBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._insideBadgeDismissed = true;
+          this._wasInsideShell = false;
+          const badge = document.getElementById('inside-shell-badge');
+          if (badge) badge.classList.remove('visible');
+        });
+      }
     }
 
     _initSpinGroup() {
@@ -1245,10 +1257,14 @@
 
       // Notify user gently if True-Scale camera is inside or too close for a large n=4/5 orbital
       const camDist = this.camera.position.length();
-      const isInside =
+      const rawInside =
         this.state.lockScale &&
         this.state.sliceMode === 'none' &&
         camDist < this.currentRMax * 1.45;
+      if (!rawInside) {
+        this._insideBadgeDismissed = false;
+      }
+      const isInside = rawInside && !this._insideBadgeDismissed;
       if (isInside !== this._wasInsideShell) {
         this._wasInsideShell = isInside;
         const badge = document.getElementById('inside-shell-badge');
