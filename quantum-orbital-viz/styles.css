@@ -39,6 +39,7 @@ html, body {
   display: flex;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -203,7 +204,7 @@ html, body {
 
 .hud-radial-card {
   pointer-events: auto;
-  width: 300px;
+  width: 340px;
   background: rgba(12, 18, 34, 0.84);
   border: 1px solid var(--border-subtle);
   border-radius: 14px;
@@ -448,8 +449,8 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  min-width: 196px;
+  gap: 5px;
+  min-width: 222px;
 }
 
 .cone-mode-tabs {
@@ -481,8 +482,8 @@ html, body {
 }
 
 #spin-cone-canvas {
-  width: 158px;
-  height: 158px;
+  width: 184px;
+  height: 184px;
   display: block;
   pointer-events: auto;
 }
@@ -628,8 +629,8 @@ html, body {
 .mobile-panel-toggle {
   display: none;
   position: absolute;
-  bottom: 16px;
-  right: 16px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  right: 12px;
   z-index: 30;
   background: var(--accent-cyan);
   color: #06101f;
@@ -1149,17 +1150,18 @@ html, body {
   .hud-spin-cone {
     bottom: 66px;
     right: 14px;
-    padding: 6px 8px;
+    min-width: 184px;
+    padding: 7px 9px;
   }
 
   .hud-radial-card {
-    width: 225px;
-    padding: 7px 8px;
+    width: 260px;
+    padding: 8px 9px;
   }
 
   #spin-cone-canvas {
-    width: 120px;
-    height: 120px;
+    width: 144px;
+    height: 144px;
   }
 }
 
@@ -1210,7 +1212,7 @@ html, body {
   }
 
   .hud-bottom-left {
-    bottom: 58px;
+    bottom: calc(58px + env(safe-area-inset-bottom));
     left: 10px;
     gap: 5px;
   }
@@ -1222,17 +1224,17 @@ html, body {
   }
 
   .hud-radial-card {
-    width: calc(100vw - 176px);
-    max-width: 202px;
-    padding: 6px 7px;
+    width: calc(54vw - 12px);
+    max-width: 224px;
+    padding: 7px 8px;
   }
 
   .radial-mini-title-btn {
-    font-size: 0.63rem;
+    font-size: 0.66rem;
   }
 
   .chart-caption {
-    font-size: 0.6rem;
+    font-size: 0.62rem;
   }
 
   .viewport-hint {
@@ -1240,22 +1242,22 @@ html, body {
   }
 
   .hud-spin-cone {
-    bottom: 58px;
+    bottom: calc(58px + env(safe-area-inset-bottom));
     right: 10px;
-    min-width: 146px;
-    width: 148px;
-    padding: 6px 6px;
+    min-width: 158px;
+    width: calc(46vw - 14px);
+    padding: 6px 7px;
     gap: 3px;
   }
 
   .cone-mode-tabs .seg-btn {
-    font-size: 0.64rem;
-    padding: 3px 4px;
+    font-size: 0.66rem;
+    padding: 4px 4px;
   }
 
   #spin-cone-canvas {
-    width: 104px;
-    height: 104px;
+    width: 124px;
+    height: 124px;
   }
 
   .spin-cone-readout {
