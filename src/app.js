@@ -29,7 +29,7 @@
     showFormula: false,
     showAxes: true,
     lockScale: true,
-    autoRotate: false,
+    autoRotate: true,
     particleCount: 32000
   };
 
@@ -328,6 +328,15 @@
     $('mode-real-btn').classList.toggle('active', !isComplex);
     $('mode-complex-btn').classList.toggle('active', isComplex);
 
+    // Sync Common Orbitals preset highlight
+    document.querySelectorAll('.preset-btn').forEach((btn) => {
+      const pn = Number(btn.getAttribute('data-n'));
+      const pl = Number(btn.getAttribute('data-l'));
+      const pm = Number(btn.getAttribute('data-m'));
+      const isMatch = !showFullShell && !isComplex && n === pn && l === pl && m === pm;
+      btn.classList.toggle('active', isMatch);
+    });
+
     // Display mode buttons (cloud / iso / both)
     document.querySelectorAll('[data-display]').forEach((btn) => {
       btn.classList.toggle('active', btn.getAttribute('data-display') === state.displayMode);
@@ -605,6 +614,36 @@
         lockScaleBtn.classList.toggle('active', state.lockScale);
       });
     }
+
+    // Common Orbitals preset mini-window & collapse toggle
+    const presetCard = $('preset-card');
+    const presetCollapseBtn = $('preset-collapse-btn');
+    if (presetCard && presetCollapseBtn) {
+      // Start collapsed on narrow mobile screens so 3D canvas stays roomy
+      if (window.innerWidth <= 640) {
+        presetCard.classList.add('collapsed');
+        presetCollapseBtn.textContent = '展開 ＋';
+        presetCollapseBtn.setAttribute('aria-expanded', 'false');
+      }
+      presetCollapseBtn.addEventListener('click', () => {
+        const isCollapsed = presetCard.classList.toggle('collapsed');
+        presetCollapseBtn.textContent = isCollapsed ? '展開 ＋' : '收起 −';
+        presetCollapseBtn.setAttribute('aria-expanded', String(!isCollapsed));
+      });
+    }
+
+    document.querySelectorAll('.preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.n = Number(btn.getAttribute('data-n'));
+        state.l = Number(btn.getAttribute('data-l'));
+        state.m = Number(btn.getAttribute('data-m'));
+        state.isComplex = false;
+        state.showFullShell = false;
+        state.focusedSubshell = -1;
+        clampQuantumNumbers();
+        onStateChanged(true);
+      });
+    });
 
     // Auto-rotate toggle
     $('auto-rotate-btn').addEventListener('click', () => {

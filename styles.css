@@ -189,6 +189,100 @@ html, body {
   background: rgba(56, 189, 248, 0.14);
 }
 
+/* Collapsible Common Orbitals Mini-Window */
+.hud-preset-card {
+  position: absolute;
+  top: 126px;
+  left: 20px;
+  z-index: 12;
+  pointer-events: auto;
+  background: rgba(12, 18, 34, 0.82);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 7px 9px;
+  backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 238px;
+}
+
+.hud-preset-card.collapsed {
+  padding: 5px 9px;
+  gap: 0;
+}
+
+.hud-preset-card.collapsed .preset-grid {
+  display: none;
+}
+
+.preset-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.preset-title {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  letter-spacing: 0.03em;
+}
+
+.preset-collapse-btn {
+  background: rgba(30, 41, 59, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-size: 0.66rem;
+  padding: 2px 8px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.preset-collapse-btn:hover {
+  color: #ffffff;
+  border-color: var(--border-active);
+}
+
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.preset-btn {
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  color: var(--text-secondary);
+  border-radius: 7px;
+  padding: 4px 5px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+  white-space: nowrap;
+}
+
+.preset-btn sub {
+  font-size: 0.72em;
+}
+
+.preset-btn:hover {
+  color: #ffffff;
+  border-color: rgba(148, 163, 184, 0.5);
+  background: rgba(30, 41, 59, 0.9);
+}
+
+.preset-btn.active {
+  color: #e0f2fe;
+  border-color: rgba(56, 189, 248, 0.7);
+  background: rgba(56, 189, 248, 0.2);
+}
+
 /* Bottom-Left Phase Legend, Radial Chart Mini-Window & Interaction Hint */
 .hud-bottom-left {
   position: absolute;
@@ -1201,6 +1295,18 @@ html, body {
     right: auto;
     gap: 5px;
     flex-wrap: wrap;
+  }
+
+  .hud-preset-card {
+    top: 132px;
+    left: 12px;
+    padding: 5px 8px;
+    max-width: 220px;
+  }
+
+  .preset-btn {
+    font-size: 0.66rem;
+    padding: 3px 4px;
   }
 
   .tool-btn {

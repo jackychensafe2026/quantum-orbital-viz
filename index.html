@@ -31,9 +31,27 @@
       <!-- Top-Right Quick Tools -->
       <div class="hud-top-right">
         <button type="button" id="lock-scale-btn" class="tool-btn active" data-tip="鎖定攝影機距離與座標軸尺度（切換 n 時不自動縮放），直接比較 1s 到 5s 按 n² 膨脹的真實大小比例。">真實比例</button>
-        <button type="button" id="auto-rotate-btn" class="tool-btn" data-tip="開啟或暫停相機緩慢自動繞行觀察（轉動的是視角，並非電子本身在旋轉）。">自動旋轉視角</button>
+        <button type="button" id="auto-rotate-btn" class="tool-btn active" data-tip="開啟或暫停相機緩慢自動繞行觀察（轉動的是視角，並非電子本身在旋轉）。">自動旋轉視角</button>
         <button type="button" id="axes-toggle-btn" class="tool-btn active" data-tip="顯示或隱藏紅(X)、綠(Y)、藍(Z)三維座標軸（Z 軸朝上）。">座標軸 XYZ</button>
         <button type="button" id="reset-view-btn" class="tool-btn" data-tip="將 3D 相機恢復為預設斜角與最佳縮放距離。">重置視角</button>
+      </div>
+
+      <!-- Collapsible Common Orbitals Mini-Window -->
+      <div id="preset-card" class="hud-preset-card" aria-label="常用軌域快捷視窗">
+        <div class="preset-header">
+          <span class="preset-title">常用軌域</span>
+          <button type="button" id="preset-collapse-btn" class="preset-collapse-btn" aria-expanded="true" aria-label="收起或展開常用軌域">收起 −</button>
+        </div>
+        <div id="preset-grid" class="preset-grid">
+          <button type="button" class="preset-btn" data-n="1" data-l="0" data-m="0">1s</button>
+          <button type="button" class="preset-btn" data-n="2" data-l="0" data-m="0">2s</button>
+          <button type="button" class="preset-btn active" data-n="2" data-l="1" data-m="0">2p<sub>z</sub></button>
+          <button type="button" class="preset-btn" data-n="2" data-l="1" data-m="1">2p<sub>x</sub></button>
+          <button type="button" class="preset-btn" data-n="3" data-l="0" data-m="0">3s</button>
+          <button type="button" class="preset-btn" data-n="3" data-l="2" data-m="0">3d<sub>z²</sub></button>
+          <button type="button" class="preset-btn" data-n="3" data-l="2" data-m="2">3d<sub>x²−y²</sub></button>
+          <button type="button" class="preset-btn" data-n="4" data-l="3" data-m="0">4f<sub>z³</sub></button>
+        </div>
       </div>
 
       <!-- Bottom-Left Phase Legend & Radial Distribution Mini-Window -->
@@ -151,12 +169,12 @@
         <div class="qn-row">
           <div class="qn-label">
             <span>3D 顯示方式</span>
-            <span class="qn-rule">點雲 / 等值面（邊界曲面）</span>
+            <span class="qn-rule">電子雲 / 等值面（邊界曲面）</span>
           </div>
           <div class="segmented">
-            <button type="button" data-display="cloud" class="seg-btn active" data-tip="以蒙地卡羅隨機抽樣呈現機率密度 |ψ|² 的立體點雲，點越密代表電子出現機率越高。">電子雲</button>
+            <button type="button" data-display="cloud" class="seg-btn active" data-tip="以蒙地卡羅隨機抽樣呈現機率密度 |ψ|² 的立體電子雲，點越密代表電子出現機率越高。">電子雲</button>
             <button type="button" data-display="iso" class="seg-btn" data-tip="繪製包住指定電子出現機率（預設 90%）的光滑 3D 邊界曲面，對應普化課本常見的立體軌域外殼。">等值面</button>
-            <button type="button" data-display="both" class="seg-btn" data-tip="同時顯示發光電子雲與半透明玻璃等值面外殼，直觀對照點雲疏密與 90% 邊界曲面的關係。">點雲＋等值面</button>
+            <button type="button" data-display="both" class="seg-btn" data-tip="同時顯示發光電子雲與半透明玻璃等值面外殼，直觀對照電子雲疏密與 90% 邊界曲面的關係。">電子雲＋等值面</button>
           </div>
         </div>
 
@@ -166,7 +184,7 @@
           <span id="iso-value" class="mono-val">90%</span>
         </div>
 
-        <div id="iso-opacity-row" class="slider-row" style="display: none;" data-tip="調整等值面外殼的不透明度；調低可透視內層波瓣、徑向節點球面或內部的點雲分佈。">
+        <div id="iso-opacity-row" class="slider-row" style="display: none;" data-tip="調整等值面外殼的不透明度；調低可透視內層波瓣、徑向節點球面或內部的電子雲分佈。">
           <span>等值面不透明度</span>
           <input type="range" id="iso-opacity-slider" min="10" max="100" step="5" value="100" />
           <span id="iso-opacity-value" class="mono-val">100%</span>

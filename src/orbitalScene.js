@@ -264,7 +264,7 @@
         lockScale: true,
         particleCount: 32000,
         animatePhase: true,
-        autoRotate: false
+        autoRotate: true
       };
 
       this.currentRMax = 17.45;
@@ -311,7 +311,7 @@
       this.controls.enablePan = true;
       this.controls.screenSpacePanning = true;
       this.controls.panSpeed = 0.85;
-      this.controls.autoRotate = false;
+      this.controls.autoRotate = true;
       this.controls.autoRotateSpeed = 1.25;
     }
 
