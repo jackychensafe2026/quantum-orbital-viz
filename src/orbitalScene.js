@@ -1243,12 +1243,12 @@
 
       this.controls.update();
 
-      // Notify user gently if True-Scale camera is engulfed inside a large n=4/5 orbital
+      // Notify user gently if True-Scale camera is inside or too close for a large n=4/5 orbital
       const camDist = this.camera.position.length();
       const isInside =
         this.state.lockScale &&
         this.state.sliceMode === 'none' &&
-        camDist < this.currentRMax * 1.02;
+        camDist < this.currentRMax * 1.45;
       if (isInside !== this._wasInsideShell) {
         this._wasInsideShell = isInside;
         const badge = document.getElementById('inside-shell-badge');
