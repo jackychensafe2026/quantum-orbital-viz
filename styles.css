@@ -673,6 +673,7 @@ html, body {
 
 .inside-shell-badge.visible {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .badge-close-btn {

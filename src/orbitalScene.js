@@ -435,13 +435,15 @@
 
       const closeBtn = document.getElementById('inside-shell-close');
       if (closeBtn) {
-        closeBtn.addEventListener('click', (e) => {
+        const dismiss = (e) => {
           e.stopPropagation();
           this._insideBadgeDismissed = true;
           this._wasInsideShell = false;
           const badge = document.getElementById('inside-shell-badge');
           if (badge) badge.classList.remove('visible');
-        });
+        };
+        closeBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+        closeBtn.addEventListener('click', dismiss);
       }
     }
 
