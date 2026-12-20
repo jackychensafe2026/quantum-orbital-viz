@@ -8,9 +8,30 @@
 (function (global) {
   'use strict';
 
+  const DECOMPOSE_P_COLORS = [0x34d399, 0x38bdf8, 0xfb7185]; // p_y (Y green), p_z (Z blue), p_x (X red)
+  const DECOMPOSE_MULTI_COLORS = [
+    0xfb7185, 0x34d399, 0x38bdf8, 0xfde047, 0xc084fc,
+    0xfb923c, 0x2dd4bf, 0xf472b6, 0xa3e635
+  ];
+
+  function getDecomposeColorsHex(l) {
+    if (l === 1) return DECOMPOSE_P_COLORS;
+    return DECOMPOSE_MULTI_COLORS.slice(0, 2 * l + 1);
+  }
+
+  function buildColorVec3Array(l) {
+    const hexes = getDecomposeColorsHex(l);
+    const arr = [];
+    for (let i = 0; i < 9; i++) {
+      arr.push(new THREE.Color(hexes[i] !== undefined ? hexes[i] : 0xffffff));
+    }
+    return arr;
+  }
+
   const PARTICLE_VERT = `
     attribute float aPhase;
     attribute float aSign;
+    attribute float aSubM;
     attribute vec3 aPhysPos;
 
     uniform float uPointSize;
@@ -22,11 +43,13 @@
 
     varying float vPhase;
     varying float vSign;
+    varying float vSubM;
     varying float vClipped;
 
     void main() {
       vPhase = aPhase;
       vSign = aSign;
+      vSubM = aSubM;
       vClipped = 0.0;
 
       // Differential quantum probability current: omega ~ m_l / rho^2 (inner flows faster than outer)
@@ -64,12 +87,16 @@
   const PARTICLE_FRAG = `
     uniform int uColorMode;
     uniform int uFocusedSubshell;
+    uniform float uDecompose;
+    uniform float uVisibleMs[9];
+    uniform vec3 uDecomposeColors[9];
     uniform float uPhaseShift;
     uniform float uOpacity;
     uniform int uSliceMode;
 
     varying float vPhase;
     varying float vSign;
+    varying float vSubM;
     varying float vClipped;
 
     vec3 hsl2rgb(float h, float s, float l) {
@@ -99,14 +126,30 @@
       } else {
         // Full shell mode: distinct color per subshell l (s, p, d, f, g)
         int sub = int(vPhase + 0.5);
-        if (sub == 0) color = vec3(0.99, 0.88, 0.28);      // s: warm gold
-        else if (sub == 1) color = vec3(0.22, 0.74, 0.97); // p: sky cyan
-        else if (sub == 2) color = vec3(0.75, 0.52, 0.99); // d: violet
-        else if (sub == 3) color = vec3(0.20, 0.83, 0.60); // f: emerald
-        else color = vec3(0.98, 0.44, 0.52);               // g: coral
+        if (uFocusedSubshell >= 0 && uDecompose > 0.5) {
+          if (sub != uFocusedSubshell) discard;
+          int mIdx = int(vSubM + 0.5);
+          float vis = 0.0;
+          color = vec3(1.0);
+          for (int i = 0; i < 9; i++) {
+            if (i == mIdx) {
+              vis = uVisibleMs[i];
+              color = uDecomposeColors[i];
+              break;
+            }
+          }
+          if (vis < 0.5) discard;
+          focusDim = 1.35;
+        } else {
+          if (sub == 0) color = vec3(0.99, 0.88, 0.28);      // s: warm gold
+          else if (sub == 1) color = vec3(0.22, 0.74, 0.97); // p: sky cyan
+          else if (sub == 2) color = vec3(0.75, 0.52, 0.99); // d: violet
+          else if (sub == 3) color = vec3(0.20, 0.83, 0.60); // f: emerald
+          else color = vec3(0.98, 0.44, 0.52);               // g: coral
 
-        if (uFocusedSubshell >= 0) {
-          focusDim = (sub == uFocusedSubshell) ? 1.25 : 0.07;
+          if (uFocusedSubshell >= 0) {
+            focusDim = (sub == uFocusedSubshell) ? 1.25 : 0.07;
+          }
         }
       }
 
@@ -253,6 +296,8 @@
         isComplex: false,
         showFullShell: false,
         focusedSubshell: -1,
+        decomposeSubshell: false,
+        visibleMs: [1, 1, 1, 1, 1, 1, 1, 1, 1],
         displayMode: 'cloud', // 'cloud' | 'iso' | 'both'
         isoProb: 0.90,
         isoOpacity: 1.0,
@@ -428,6 +473,7 @@
       this.isoGroup = new THREE.Group();
       this.isoGroup.visible = false;
       this.cachedIsoField = null;
+      this.decomposedIsoCache = {};
       this.isoMaterials = [];
       this._wasInsideShell = false;
       this._insideBadgeDismissed = false;
@@ -583,6 +629,56 @@
       const isGlassOverlay = displayMode === 'both';
       const opacity = this.state.isoOpacity;
       const depthWrite = opacity >= 0.98;
+
+      // Decomposed subshell mode: render individual color-coded m_l orbitals (e.g. p_x, p_y, p_z)
+      if (showFullShell && this.state.focusedSubshell >= 1 && this.state.decomposeSubshell) {
+        const targetL = this.state.focusedSubshell;
+        const cols = getDecomposeColorsHex(targetL);
+        const vis = this.state.visibleMs;
+        const isOpaque = opacity >= 0.98;
+        const rExt = global.HydrogenMath.getMaxRadius(n, targetL);
+
+        for (let mIdx = 0; mIdx < 2 * targetL + 1; mIdx++) {
+          if (!vis[mIdx]) continue;
+          const mVal = mIdx - targetL;
+          const cacheKey = `${n}_${targetL}_${mVal}`;
+          if (!this.decomposedIsoCache[cacheKey]) {
+            this.decomposedIsoCache[cacheKey] = global.IsosurfaceEngine.buildScalarField(
+              n,
+              targetL,
+              mVal,
+              false,
+              false,
+              rExt,
+              38
+            );
+          }
+          const field = this.decomposedIsoCache[cacheKey];
+          const isoLevel = global.IsosurfaceEngine.getIsoLevelForProbability(field, isoProb);
+          const col = cols[mIdx] || 0x38bdf8;
+
+          const posGeom = global.IsosurfaceEngine.extractGeometry(field, isoLevel, 1);
+          if (posGeom.attributes.position.count > 0) {
+            const posMat = this._makeIsoMaterial(0, col, opacity, depthWrite);
+            const posMesh = new THREE.Mesh(posGeom, posMat);
+            posMesh.renderOrder = isOpaque ? 1 : 3;
+            this.isoGroup.add(posMesh);
+          } else {
+            posGeom.dispose();
+          }
+
+          const negGeom = global.IsosurfaceEngine.extractGeometry(field, isoLevel, -1);
+          if (negGeom.attributes.position.count > 0) {
+            const negMat = this._makeIsoMaterial(0, col, opacity, depthWrite);
+            const negMesh = new THREE.Mesh(negGeom, negMat);
+            negMesh.renderOrder = isOpaque ? 1 : 3;
+            this.isoGroup.add(negMesh);
+          } else {
+            negGeom.dispose();
+          }
+        }
+        return;
+      }
 
       // Exact analytic sphere(s) for 100% spherically symmetric states (all s-orbitals & Full Shell / focused subshell)
       if (showFullShell || l === 0) {
@@ -1024,9 +1120,14 @@
       geom.setAttribute('aPhysPos', new THREE.BufferAttribute(sampled.positions, 3));
       geom.setAttribute('aPhase', new THREE.BufferAttribute(sampled.phases, 1));
       geom.setAttribute('aSign', new THREE.BufferAttribute(sampled.signs, 1));
+      geom.setAttribute(
+        'aSubM',
+        new THREE.BufferAttribute(sampled.subM || new Float32Array(sampleCount), 1)
+      );
       geom.setDrawRange(0, Math.min(particleCount, sampleCount));
 
       const colorMode = showFullShell ? 2 : isComplex ? 1 : 0;
+      const activeDecompL = this.state.focusedSubshell >= 1 ? this.state.focusedSubshell : 1;
       const mat = new THREE.ShaderMaterial({
         vertexShader: PARTICLE_VERT,
         fragmentShader: PARTICLE_FRAG,
@@ -1035,6 +1136,9 @@
           uPixelRatio: { value: this.renderer.getPixelRatio() },
           uColorMode: { value: colorMode },
           uFocusedSubshell: { value: showFullShell ? this.state.focusedSubshell : -1 },
+          uDecompose: { value: showFullShell && this.state.decomposeSubshell ? 1.0 : 0.0 },
+          uVisibleMs: { value: this.state.visibleMs.slice(0, 9) },
+          uDecomposeColors: { value: buildColorVec3Array(activeDecompL) },
           uPhaseShift: { value: this.phaseShift },
           uFlowTime: { value: 0 },
           uMVal: { value: !showFullShell && isComplex ? m : 0 },
@@ -1052,6 +1156,7 @@
       this.scene.add(this.pointsMesh);
 
       this.cachedIsoField = null;
+      this.decomposedIsoCache = {};
       this._updateAxesScale(this.state.lockScale ? this.lockedRMax : this.currentRMax);
       this._updateSlicePlane();
       this._rebuildRadialNodes();
@@ -1126,10 +1231,35 @@
 
     setFocusedSubshell(subIndex) {
       this.state.focusedSubshell = subIndex;
+      if (subIndex < 1) {
+        this.state.decomposeSubshell = false;
+      }
       if (this.pointsMesh && this.pointsMesh.material.uniforms.uFocusedSubshell) {
-        this.pointsMesh.material.uniforms.uFocusedSubshell.value = this.state.showFullShell
-          ? subIndex
-          : -1;
+        const u = this.pointsMesh.material.uniforms;
+        u.uFocusedSubshell.value = this.state.showFullShell ? subIndex : -1;
+        u.uDecompose.value = this.state.showFullShell && this.state.decomposeSubshell ? 1.0 : 0.0;
+        if (subIndex >= 1) {
+          u.uDecomposeColors.value = buildColorVec3Array(subIndex);
+        }
+      }
+      if (this.state.showFullShell && this.state.displayMode !== 'cloud' && this.state.sliceMode === 'none') {
+        this._rebuildIsosurface(false);
+      }
+    }
+
+    setDecomposeSubshell(enabled, visibleMaskArr) {
+      this.state.decomposeSubshell = !!enabled;
+      if (Array.isArray(visibleMaskArr)) {
+        for (let i = 0; i < 9; i++) {
+          this.state.visibleMs[i] = visibleMaskArr[i] ? 1 : 0;
+        }
+      }
+      if (this.pointsMesh && this.pointsMesh.material.uniforms.uDecompose) {
+        const u = this.pointsMesh.material.uniforms;
+        const activeL = this.state.focusedSubshell >= 1 ? this.state.focusedSubshell : 1;
+        u.uDecompose.value = this.state.showFullShell && this.state.decomposeSubshell ? 1.0 : 0.0;
+        u.uVisibleMs.value = this.state.visibleMs.slice(0, 9);
+        u.uDecomposeColors.value = buildColorVec3Array(activeL);
       }
       if (this.state.showFullShell && this.state.displayMode !== 'cloud' && this.state.sliceMode === 'none') {
         this._rebuildIsosurface(false);
@@ -1284,5 +1414,6 @@
     }
   }
 
+  OrbitalScene.getDecomposeColorsHex = getDecomposeColorsHex;
   global.OrbitalScene = OrbitalScene;
 })(window);

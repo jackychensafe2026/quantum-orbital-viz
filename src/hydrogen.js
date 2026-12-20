@@ -362,6 +362,7 @@
     const positions = new Float32Array(totalCount * 3);
     const phases = new Float32Array(totalCount);
     const signs = new Float32Array(totalCount);
+    const subM = new Float32Array(totalCount);
 
     let offset = 0;
     let orbIdx = 0;
@@ -378,6 +379,7 @@
         for (let i = 0; i < count; i++) {
           phases[offset + i] = l; // Encode subshell index l
           signs[offset + i] = sub.signs[i];
+          subM[offset + i] = m + l; // Encode m index (0..2l) within subshell
         }
         offset += count;
       }
@@ -393,12 +395,14 @@
       tmp = positions[i3 + 2]; positions[i3 + 2] = positions[j3 + 2]; positions[j3 + 2] = tmp;
       tmp = phases[i]; phases[i] = phases[j]; phases[j] = tmp;
       tmp = signs[i]; signs[i] = signs[j]; signs[j] = tmp;
+      tmp = subM[i]; subM[i] = subM[j]; subM[j] = tmp;
     }
 
     return {
       positions: positions,
       phases: phases,
       signs: signs,
+      subM: subM,
       rMax: rMax
     };
   }

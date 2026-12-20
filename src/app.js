@@ -17,6 +17,8 @@
     isComplex: false,
     showFullShell: false,
     focusedSubshell: -1,
+    decomposeSubshell: false,
+    visibleMs: [true, true, true, true, true, true, true, true, true],
     displayMode: 'cloud', // 'cloud' | 'iso' | 'both'
     isoProb: 0.90,
     isoOpacity: 1.0,
@@ -272,7 +274,13 @@
     }
 
     if (showFullShell) {
-      $('physics-tip-text').innerHTML = `昂瑟爾德定理（Unsöld's Theorem）：將第 ${n} 殼層全部 ${n * n} 個軌域（${window.HydrogenMath.SUBSHELL_LETTERS.slice(0, n).join(' + ')}）同時疊加後，角向波瓣彼此補足，整體呈現完美的球對稱電子殼層！切換 n 或 l 可返回單一軌域。`;
+      if (state.focusedSubshell >= 1 && state.decomposeSubshell) {
+        const subL = state.focusedSubshell;
+        const letter = window.HydrogenMath.SUBSHELL_LETTERS[subL];
+        $('physics-tip-text').innerHTML = `已將 <strong>${n}${letter}</strong> 拆解為 ${2 * subL + 1} 個個別著色的軌域（可點擊左下角各軌域色標單獨開關），直觀觀察它們如何互補組合成球對稱殼層！`;
+      } else {
+        $('physics-tip-text').innerHTML = `昂瑟爾德定理（Unsöld's Theorem）：將第 ${n} 殼層全部 ${n * n} 個軌域（${window.HydrogenMath.SUBSHELL_LETTERS.slice(0, n).join(' + ')}）同時疊加後，角向波瓣彼此補足，整體呈現完美的球對稱電子殼層！切換 n 或 l 可返回單一軌域。`;
+      }
     } else {
       $('physics-tip-text').innerHTML = window.HydrogenMath.getPhysicsTip(
         n,
@@ -301,6 +309,57 @@
         chip.setAttribute('data-tip', `點擊聚焦／取消聚焦 ${n}${letter} 副殼層`);
         chip.addEventListener('click', () => toggleFocusedSubshell(subL));
         shellLegend.appendChild(chip);
+      }
+      if (state.focusedSubshell >= 1) {
+        const decompBtn = document.createElement('button');
+        decompBtn.type = 'button';
+        decompBtn.className = 'decompose-toggle-chip' + (state.decomposeSubshell ? ' active' : '');
+        const fLetter = window.HydrogenMath.SUBSHELL_LETTERS[state.focusedSubshell];
+        decompBtn.textContent = state.decomposeSubshell ? '✓ 已拆解染色' : '🎨 拆解染色';
+        decompBtn.setAttribute(
+          'data-tip',
+          `將 ${n}${fLetter} 拆解成個別方向軌域並各自染色（例如 p<sub>x</sub>, p<sub>y</sub>, p<sub>z</sub>），方便觀察它們如何拼成球殼。`
+        );
+        decompBtn.addEventListener('click', () => {
+          state.decomposeSubshell = !state.decomposeSubshell;
+          if (state.decomposeSubshell) {
+            state.visibleMs = [true, true, true, true, true, true, true, true, true];
+          }
+          scene.setDecomposeSubshell(state.decomposeSubshell, state.visibleMs);
+          updateInfoPanel();
+        });
+        shellLegend.appendChild(decompBtn);
+      }
+    }
+
+    // Decomposed individual orbital color chips (e.g. p_y, p_z, p_x)
+    const decompLegend = $('legend-decompose');
+    if (decompLegend) {
+      const showDecomp = showFullShell && state.focusedSubshell >= 1 && state.decomposeSubshell;
+      decompLegend.style.display = showDecomp ? 'flex' : 'none';
+      if (showDecomp) {
+        decompLegend.innerHTML = '';
+        const subL = state.focusedSubshell;
+        const cols = window.OrbitalScene.getDecomposeColorsHex(subL);
+        for (let mIdx = 0; mIdx < 2 * subL + 1; mIdx++) {
+          const mVal = mIdx - subL;
+          const orbChip = document.createElement('button');
+          orbChip.type = 'button';
+          const isOn = !!state.visibleMs[mIdx];
+          orbChip.className = 'decomp-orb-chip' + (isOn ? '' : ' off');
+          const hexStr = '#' + (cols[mIdx] || 0x38bdf8).toString(16).padStart(6, '0');
+          const orbName = window.HydrogenMath.getOrbitalNameHTML(n, subL, mVal, false);
+          orbChip.innerHTML = `<i class="dot" style="background:${hexStr};box-shadow:0 0 6px ${hexStr};"></i>${orbName}`;
+          orbChip.setAttribute('data-tip', `點擊顯示／隱藏 ${orbName}`);
+          orbChip.addEventListener('click', () => {
+            const activeCount = state.visibleMs.slice(0, 2 * subL + 1).filter(Boolean).length;
+            if (isOn && activeCount <= 1) return; // keep at least 1 orbital visible
+            state.visibleMs[mIdx] = !state.visibleMs[mIdx];
+            scene.setDecomposeSubshell(true, state.visibleMs);
+            updateInfoPanel();
+          });
+          decompLegend.appendChild(orbChip);
+        }
       }
     }
 
@@ -426,7 +485,16 @@
 
   function toggleFocusedSubshell(subL) {
     if (!state.showFullShell) return;
-    state.focusedSubshell = subL < 0 ? -1 : state.focusedSubshell === subL ? -1 : subL;
+    const nextFocus = subL < 0 ? -1 : state.focusedSubshell === subL ? -1 : subL;
+    state.focusedSubshell = nextFocus;
+    if (nextFocus < 1) {
+      state.decomposeSubshell = false;
+      state.visibleMs = [true, true, true, true, true, true, true, true, true];
+      scene.setDecomposeSubshell(false, state.visibleMs);
+    } else if (state.decomposeSubshell) {
+      state.visibleMs = [true, true, true, true, true, true, true, true, true];
+      scene.setDecomposeSubshell(true, state.visibleMs);
+    }
     scene.setFocusedSubshell(state.focusedSubshell);
     updateSpinUI();
     updateInfoPanel();
@@ -434,6 +502,11 @@
   }
 
   function onStateChanged(adjustCamera) {
+    if (!state.showFullShell) {
+      state.decomposeSubshell = false;
+      state.visibleMs = [true, true, true, true, true, true, true, true, true];
+      if (scene) scene.setDecomposeSubshell(false, state.visibleMs);
+    }
     renderQuantumButtons();
     updateSpinUI();
     updateInfoPanel();

@@ -516,6 +516,64 @@ html, body {
   opacity: 0.35;
 }
 
+.decompose-toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  margin-left: 3px;
+  border-radius: 999px;
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  background: rgba(250, 204, 21, 0.1);
+  color: #fde68a;
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.decompose-toggle-chip:hover {
+  background: rgba(250, 204, 21, 0.2);
+  color: #ffffff;
+}
+
+.decompose-toggle-chip.active {
+  background: rgba(250, 204, 21, 0.26);
+  border-color: rgba(250, 204, 21, 0.85);
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.22);
+}
+
+.legend-decompose-row {
+  flex-wrap: wrap;
+  max-width: 340px;
+}
+
+.decomp-orb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.72);
+  color: #f8fafc;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.decomp-orb-chip sub {
+  font-size: 0.72em;
+}
+
+.decomp-orb-chip.off {
+  opacity: 0.32;
+  border-color: transparent;
+}
+
 .rainbow-bar {
   width: 86px;
   height: 8px;
