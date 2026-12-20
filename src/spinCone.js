@@ -55,7 +55,7 @@
       const R = 52;
 
       if (this.mode === 'orbital') {
-        if (this.l < 1 || this.showFullShell) return null;
+        if (this.l < 1) return null;
         const Lmag = Math.sqrt(this.l * (this.l + 1));
         let bestK = null;
         let bestScore = Infinity;
@@ -462,17 +462,25 @@
       const Lmag = Math.sqrt(l * (l + 1));
 
       if (this.showFullShell) {
-        // Full-shell / subshell superposition: illuminate all 2l+1 allowed orientations softly
+        // Full-shell / subshell superposition: illuminate all 2l+1 allowed orientations softly (clickable to jump to single m_l)
         for (let k = -l; k <= l; k++) {
           const theta = Math.acos(k / Lmag);
-          const color = k > 0 ? '#38bdf8' : k < 0 ? '#fb7185' : '#34d399';
+          const isHov = this.hoverK === k;
+          const color = isHov ? '#ffffff' : k > 0 ? '#38bdf8' : k < 0 ? '#fb7185' : '#34d399';
           const fill =
             k > 0
-              ? 'rgba(56, 189, 248, 0.08)'
+              ? `rgba(56, 189, 248, ${isHov ? 0.2 : 0.08})`
               : k < 0
-                ? 'rgba(251, 113, 133, 0.08)'
-                : 'rgba(52, 211, 153, 0.10)';
+                ? `rgba(251, 113, 133, ${isHov ? 0.2 : 0.08})`
+                : `rgba(52, 211, 153, ${isHov ? 0.22 : 0.10})`;
           this._drawGeneralCone(theta, this.angle + k * 0.9, R, color, fill, false, false);
+        }
+        if (this.hoverK !== null && this.hoverK >= -l && this.hoverK <= l) {
+          const hTheta = Math.acos(this.hoverK / Lmag);
+          const g = this._getRingGeometry(hTheta, R);
+          const mLabel = this.hoverK > 0 ? `+${this.hoverK}` : this.hoverK < 0 ? `−${Math.abs(this.hoverK)}` : '0';
+          const tagCol = this.hoverK > 0 ? '#38bdf8' : this.hoverK < 0 ? '#fb7185' : '#34d399';
+          this._drawRingTag(g.cx, g.cy, g.rx, `mₗ=${mLabel}`, tagCol);
         }
         return;
       }

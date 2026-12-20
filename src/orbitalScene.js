@@ -36,6 +36,7 @@
 
     uniform float uPointSize;
     uniform float uPixelRatio;
+    uniform int uColorMode;
     uniform int uSliceMode;
     uniform float uFlowTime;
     uniform float uMVal;
@@ -54,7 +55,7 @@
 
       // Differential quantum probability current: omega ~ m_l / rho^2 (inner flows faster than outer)
       float rhoNorm = length(aPhysPos.xy) / max(1.0, uRMax * 0.38);
-      float omega = 1.0 / (0.26 + rhoNorm * rhoNorm);
+      float omega = 0.75 / (0.35 + rhoNorm * rhoNorm);
       float angle = uFlowTime * uMVal * omega;
 
       float c = cos(angle);
@@ -69,6 +70,12 @@
         aPhysPos.x * s + aPhysPos.y * c,
         aPhysPos.z
       );
+
+      // Recompute complex phase from current rotated position so differential flow never scrambles rainbow hues
+      if (uColorMode == 1) {
+        float curPhi = atan(rotPhys.y, rotPhys.x);
+        vPhase = uMVal * curPhi + (aSign < 0.0 ? 3.14159265 : 0.0);
+      }
 
       // Half-cutaway clipping so the analytical cross-section plane is unobstructed
       if (uSliceMode == 1 && rotPhys.z > 0.0) vClipped = 1.0;       // XY slice: open top (+z)
@@ -1352,8 +1359,8 @@
       if (!this.state.showFullShell && this.state.isComplex && this.state.m !== 0 && this.state.animatePhase) {
         const mVal = this.state.m;
         this.flowTime += dt * 0.55;
-        // Phase wave rotates synchronously with angular momentum direction
-        this.phaseShift = (this.phaseShift + dt * 1.5 * Math.sign(mVal)) % (Math.PI * 2);
+        // Quantum time evolution e^{i(m_l*phi - omega*t)}: positive omega automatically makes m_l > 0 flow CCW and m_l < 0 flow CW!
+        this.phaseShift = (this.phaseShift + dt * 1.5) % (Math.PI * 2);
         if (this.pointsMesh) {
           this.pointsMesh.material.uniforms.uFlowTime.value = this.flowTime;
           this.pointsMesh.material.uniforms.uMVal.value = mVal;

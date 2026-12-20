@@ -881,10 +881,14 @@
     radialChart = new window.RadialChart($('radial-chart-container'), toggleFocusedSubshell);
     spinCone = new window.SpinConeWidget($('spin-cone-canvas'), {
       onSelectM: (newM) => {
+        if (state.showFullShell && state.focusedSubshell >= 0) {
+          state.l = state.focusedSubshell;
+        }
         if (state.m === newM && !state.showFullShell) return;
         state.m = newM;
         state.showFullShell = false;
         state.focusedSubshell = -1;
+        clampQuantumNumbers();
         onStateChanged(false);
       },
       onSelectSpin: (newMs) => {
