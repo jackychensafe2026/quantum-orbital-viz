@@ -2,7 +2,7 @@
 
 一套專為高中與大學普通化學／近代物理教學打造的 **零建置、純前端 3D 類氫原子軌域互動網站**。所有波函數計算與 WebGL 渲染皆在瀏覽器端即時完成，無需後端伺服器，全班學生可同時以電腦、平板或手機流暢操作。
 
-> **線上體驗（Live Demo）**：部署至 GitHub Pages / Vercel / Netlify 後，可將網址貼在此處供師生直接開啟。
+> **線上體驗（Live Demo）**：[https://jackychensafe2026.github.io/quantum-orbital-viz/](https://jackychensafe2026.github.io/quantum-orbital-viz/)（免安裝、免註冊，電腦與手機開啟即用）
 
 ---
 
