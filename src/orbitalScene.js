@@ -71,9 +71,9 @@
         aPhysPos.z
       );
 
-      // Recompute complex phase from current rotated position so differential flow never scrambles rainbow hues
+      // Recompute complex phase from current rotated position (guarded against atan(0,0) NaN on Windows GPUs)
       if (uColorMode == 1) {
-        float curPhi = atan(rotPhys.y, rotPhys.x);
+        float curPhi = (abs(rotPhys.x) + abs(rotPhys.y)) > 1e-5 ? atan(rotPhys.y, rotPhys.x) : 0.0;
         vPhase = uMVal * curPhi + (aSign < 0.0 ? 3.14159265 : 0.0);
       }
 
@@ -119,7 +119,7 @@
       if (r2 > 1.0) discard;
 
       // Crisp glowing radial falloff
-      float glow = exp(-r2 * 3.1);
+      float glow = exp(-r2 * 2.9);
 
       vec3 color;
       float focusDim = 1.0;
@@ -127,9 +127,10 @@
         // Real orbital: cyan (#38bdf8) for +, coral (#fb7185) for -
         color = vSign >= 0.0 ? vec3(0.22, 0.74, 0.97) : vec3(0.98, 0.44, 0.52);
       } else if (uColorMode == 1) {
-        // Complex orbital: smooth rainbow phase around Z axis
+        // Complex orbital: pure saturated rainbow (low white floor prevents additive white-clip flashes when particles overlap)
         float hue = fract((vPhase - uPhaseShift) / 6.2831853);
-        color = hsl2rgb(hue, 0.88, 0.62);
+        color = hsl2rgb(hue, 0.96, 0.50);
+        focusDim = 0.78;
       } else {
         // Full shell mode: distinct color per subshell l (s, p, d, f, g)
         int sub = int(vPhase + 0.5);
@@ -293,6 +294,58 @@
     }
   `;
 
+  const STREAMLINE_VERT = `
+    attribute float aT;
+    attribute float aRho;
+    attribute float aSeed;
+
+    uniform float uStreamTime;
+    uniform float uMVal;
+    uniform float uRMax;
+
+    varying float vT;
+    varying float vPulse;
+
+    void main() {
+      vT = aT;
+      // Gentle Windy-style traveling shimmer per streamline
+      vPulse = 0.62 + 0.38 * sin(uStreamTime * 1.45 + aSeed * 6.2831853);
+
+      // Differential quantum probability current angular velocity: omega ~ m_l / rho^2
+      // Softening 0.05 keeps peak linear speed below minRho (0.14*rMax), so both omega and v=rho*omega strictly decrease outward
+      float rhoNorm = aRho / max(1.0, uRMax * 0.38);
+      float omega = 0.48 / (0.05 + rhoNorm * rhoNorm);
+      float angle = uStreamTime * uMVal * omega;
+
+      float c = cos(angle);
+      float s = sin(angle);
+      // Rotate around Three.js Y axis (physics +Z axis)
+      vec3 rotPos = vec3(
+        position.x * c + position.z * s,
+        position.y,
+        -position.x * s + position.z * c
+      );
+
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(rotPos, 1.0);
+    }
+  `;
+
+  const STREAMLINE_FRAG = `
+    varying float vT;
+    varying float vPulse;
+
+    void main() {
+      // Smooth comet-like tail fade -> crisp luminous head
+      float tailFade = pow(clamp(vT, 0.0, 1.0), 1.85);
+      vec3 tailCol = vec3(0.55, 0.88, 1.0);
+      vec3 headCol = vec3(0.98, 0.99, 1.0);
+      vec3 col = mix(tailCol, headCol, smoothstep(0.35, 1.0, vT));
+      float alpha = tailFade * 0.92 * vPulse;
+      if (alpha < 0.02) discard;
+      gl_FragColor = vec4(col, alpha);
+    }
+  `;
+
   class OrbitalScene {
     constructor(container) {
       this.container = container;
@@ -315,6 +368,7 @@
         showAxes: true,
         lockScale: true,
         particleCount: 32000,
+        flowMode: 'particles', // 'particles' | 'arrows'
         animatePhase: true,
         autoRotate: true
       };
@@ -324,6 +378,7 @@
       this.maxSampleCount = 60000;
       this.phaseShift = 0;
       this.flowTime = 0;
+      this.streamTime = 0;
       this.clock = new THREE.Clock();
       this.disposed = false;
 
@@ -334,6 +389,7 @@
       this._initSliceMesh();
       this._initNodeGroups();
       this._initIsoGroup();
+      this._initFlowArrows();
       this._initSpinGroup();
       this._bindResize();
       this._animate();
@@ -345,11 +401,17 @@
 
       this.renderer = new THREE.WebGLRenderer({
         antialias: true,
-        alpha: true,
-        powerPreference: 'high-performance'
+        alpha: true
       });
+      // Clear to opaque alpha (1.0) while keeping alpha:true context:
+      // 1) Avoids Windows DWM MPO hardware-overlay dark flicker caused by alpha:false
+      // 2) Avoids cross-GPU PCIe copy flicker caused by powerPreference:'high-performance'
+      // 3) Ensures valid premultiplied alpha (A = 1.0 everywhere) so Chromium never bright-flashes
+      this.renderer.setClearColor(0x080d1a, 1.0);
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       this.renderer.setSize(w, h);
+      this._lastW = w;
+      this._lastH = h;
       this.container.appendChild(this.renderer.domElement);
 
       this.camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 1000);
@@ -741,9 +803,58 @@
         return;
       }
 
+      // Axially symmetric orbitals (all Complex eigenstates & Real m=0 like p_z, d_z^2, f_z^3):
+      // Extract ultra-smooth 2D meridian contours (140x280) and revolve 360° around Z!
+      const useAxialRevolve = !showFullShell && l > 0 && (isComplex || m === 0);
+      if (useAxialRevolve) {
+        if (
+          forceRecomputeField ||
+          !this.cachedIsoField ||
+          !this.cachedIsoField.isAxial ||
+          this.cachedIsoField.n !== n ||
+          this.cachedIsoField.l !== l ||
+          this.cachedIsoField.m !== m ||
+          this.cachedIsoField.isComplex !== isComplex
+        ) {
+          this.cachedIsoField = global.IsosurfaceEngine.buildAxialField2D(
+            n,
+            l,
+            m,
+            isComplex,
+            this.currentRMax
+          );
+        }
+        const aField = this.cachedIsoField;
+        const aLevel = global.IsosurfaceEngine.getAxialIsoLevelForProbability(aField, isoProb);
+        const isoShaderMode = isComplex ? 1 : 0;
+
+        const posGeom = global.IsosurfaceEngine.extractAxialRevolvedGeometry(aField, aLevel, 1, 64);
+        if (posGeom.attributes.position.count > 0) {
+          const posMat = this._makeIsoMaterial(isoShaderMode, 0x38bdf8, opacity, depthWrite);
+          this._addIsoMeshWithPrepass(posGeom, posMat, isGlassOverlay);
+        } else {
+          posGeom.dispose();
+        }
+
+        const negGeom = global.IsosurfaceEngine.extractAxialRevolvedGeometry(aField, aLevel, -1, 64);
+        if (negGeom.attributes.position.count > 0) {
+          const negMat = this._makeIsoMaterial(
+            isoShaderMode,
+            isComplex ? 0x38bdf8 : 0xfb7185,
+            opacity,
+            depthWrite
+          );
+          this._addIsoMeshWithPrepass(negGeom, negMat, isGlassOverlay);
+        } else {
+          negGeom.dispose();
+        }
+        return;
+      }
+
       if (
         forceRecomputeField ||
         !this.cachedIsoField ||
+        this.cachedIsoField.isAxial ||
         this.cachedIsoField.n !== n ||
         this.cachedIsoField.l !== l ||
         this.cachedIsoField.m !== m ||
@@ -757,7 +868,7 @@
           isComplex,
           showFullShell,
           this.currentRMax,
-          52
+          64
         );
       }
 
@@ -769,9 +880,22 @@
         const mat = this._makeIsoMaterial(0, 0xe2e8f0, opacity, depthWrite);
         this._addIsoMeshWithPrepass(geom, mat, isGlassOverlay);
       } else if (isComplex) {
-        const geom = global.IsosurfaceEngine.extractGeometry(field, isoLevel, 1);
-        const mat = this._makeIsoMaterial(1, 0x38bdf8, opacity, depthWrite);
-        this._addIsoMeshWithPrepass(geom, mat, isGlassOverlay);
+        // Extract +amp (phase offset 0) and -amp (phase offset +pi) shells separately so radial/polar nodes stay razor-clean
+        const posGeom = global.IsosurfaceEngine.extractGeometry(field, isoLevel, 1);
+        if (posGeom.attributes.position.count > 0) {
+          const posMat = this._makeIsoMaterial(1, 0x38bdf8, opacity, depthWrite);
+          this._addIsoMeshWithPrepass(posGeom, posMat, isGlassOverlay);
+        } else {
+          posGeom.dispose();
+        }
+
+        const negGeom = global.IsosurfaceEngine.extractGeometry(field, isoLevel, -1);
+        if (negGeom.attributes.position.count > 0) {
+          const negMat = this._makeIsoMaterial(1, 0x38bdf8, opacity, depthWrite);
+          this._addIsoMeshWithPrepass(negGeom, negMat, isGlassOverlay);
+        } else {
+          negGeom.dispose();
+        }
       } else {
         // Real orbital: separate +psi (cyan) and -psi (coral) lobes
         const posGeom = global.IsosurfaceEngine.extractGeometry(field, isoLevel, 1);
@@ -804,6 +928,159 @@
       if (this.isoGroup) {
         this.isoGroup.visible = sliceMode === 'none' && displayMode !== 'cloud';
       }
+      if (this.flowArrowsGroup) {
+        this.flowArrowsGroup.visible =
+          !this.state.showFullShell &&
+          this.state.isComplex &&
+          this.state.m !== 0 &&
+          this.state.flowMode === 'arrows' &&
+          sliceMode === 'none';
+      }
+    }
+
+    _initFlowArrows() {
+      this.flowArrowsGroup = new THREE.Group();
+      this.flowArrowsGroup.visible = false;
+      this.flowArrowsGroup.renderOrder = 5;
+      this.streamlinesMesh = null;
+      this.scene.add(this.flowArrowsGroup);
+    }
+
+    _clearFlowArrows() {
+      if (!this.flowArrowsGroup) return;
+      if (this.streamlinesMesh) {
+        this.flowArrowsGroup.remove(this.streamlinesMesh);
+        if (this.streamlinesMesh.geometry) this.streamlinesMesh.geometry.dispose();
+        if (this.streamlinesMesh.material) this.streamlinesMesh.material.dispose();
+        this.streamlinesMesh = null;
+      }
+    }
+
+    _rebuildFlowArrows(physPositions, signs, rMax) {
+      this._clearFlowArrows();
+      const { m, isComplex, showFullShell } = this.state;
+      if (showFullShell || !isComplex || m === 0 || !physPositions) return;
+
+      const totalPts = Math.floor(physPositions.length / 3);
+      const scanLimit = Math.min(totalPts, 14000);
+      const minRho = rMax * 0.14;
+      const minDistSq = (rMax * 0.20) * (rMax * 0.20);
+      const maxStreams = 84;
+      const chosen = [];
+
+      for (let i = 0; i < scanLimit && chosen.length < maxStreams; i++) {
+        const px = physPositions[i * 3];
+        const py = physPositions[i * 3 + 1];
+        const pz = physPositions[i * 3 + 2];
+        const rho = Math.hypot(px, py);
+        if (rho < minRho) continue;
+
+        let tooClose = false;
+        for (let j = 0; j < chosen.length; j++) {
+          const c = chosen[j];
+          const dx = px - c.px;
+          const dy = py - c.py;
+          const dz = pz - c.pz;
+          if (dx * dx + dy * dy + dz * dz < minDistSq) {
+            tooClose = true;
+            break;
+          }
+        }
+        if (!tooClose) {
+          chosen.push({ px, py, pz, rho });
+        }
+      }
+
+      if (chosen.length === 0) return;
+
+      const arcSegs = 16;
+      // Each streamline has `arcSegs` curve segments + 2 tiny chevron tip wings
+      const segsPerStream = arcSegs + 2;
+      const totalVerts = chosen.length * segsPerStream * 2;
+      const positions = new Float32Array(totalVerts * 3);
+      const aT = new Float32Array(totalVerts);
+      const aRho = new Float32Array(totalVerts);
+      const aSeed = new Float32Array(totalVerts);
+
+      const sign = Math.sign(m);
+      let vIdx = 0;
+
+      const pushVert = (px, py, pz, tVal, rhoVal, seedVal) => {
+        // Physics (x, y, z) -> Three.js (x, z, -y)
+        positions[vIdx * 3] = px;
+        positions[vIdx * 3 + 1] = pz;
+        positions[vIdx * 3 + 2] = -py;
+        aT[vIdx] = tVal;
+        aRho[vIdx] = rhoVal;
+        aSeed[vIdx] = seedVal;
+        vIdx++;
+      };
+
+      for (let s = 0; s < chosen.length; s++) {
+        const { px, py, pz, rho } = chosen[s];
+        const phiHead = Math.atan2(py, px);
+        const seed = (s * 0.61803398875) % 1;
+
+        // Longer graceful arc where probability current flows faster (inner faster than outer)
+        const speedScale = Math.min(1.85, Math.max(0.65, (0.42 * rMax) / rho));
+        const arcSpan = Math.min(0.88, Math.max(0.36, 0.48 * speedScale));
+
+        for (let k = 0; k < arcSegs; k++) {
+          const t0 = k / arcSegs;
+          const t1 = (k + 1) / arcSegs;
+          const phi0 = phiHead - sign * arcSpan * (1 - t0);
+          const phi1 = phiHead - sign * arcSpan * (1 - t1);
+
+          pushVert(rho * Math.cos(phi0), rho * Math.sin(phi0), pz, t0, rho, seed);
+          pushVert(rho * Math.cos(phi1), rho * Math.sin(phi1), pz, t1, rho, seed);
+        }
+
+        // Delicate micro-chevron at the leading head (Windy-style direction cue)
+        const headX = rho * Math.cos(phiHead);
+        const headY = rho * Math.sin(phiHead);
+        const tx = -Math.sin(phiHead) * sign;
+        const ty = Math.cos(phiHead) * sign;
+        const rx = Math.cos(phiHead);
+        const ry = Math.sin(phiHead);
+        const wingLen = rMax * 0.032;
+        const backDist = wingLen * 0.88;
+        const sideDist = wingLen * 0.42;
+
+        // Left & right fine chevron wings
+        const w1x = headX - tx * backDist + rx * sideDist;
+        const w1y = headY - ty * backDist + ry * sideDist;
+        const w2x = headX - tx * backDist - rx * sideDist;
+        const w2y = headY - ty * backDist - ry * sideDist;
+
+        pushVert(w1x, w1y, pz, 0.72, rho, seed);
+        pushVert(headX, headY, pz, 1.0, rho, seed);
+
+        pushVert(w2x, w2y, pz, 0.72, rho, seed);
+        pushVert(headX, headY, pz, 1.0, rho, seed);
+      }
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geom.setAttribute('aT', new THREE.BufferAttribute(aT, 1));
+      geom.setAttribute('aRho', new THREE.BufferAttribute(aRho, 1));
+      geom.setAttribute('aSeed', new THREE.BufferAttribute(aSeed, 1));
+
+      const mat = new THREE.ShaderMaterial({
+        vertexShader: STREAMLINE_VERT,
+        fragmentShader: STREAMLINE_FRAG,
+        uniforms: {
+          uStreamTime: { value: this.streamTime },
+          uMVal: { value: m },
+          uRMax: { value: rMax }
+        },
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+
+      this.streamlinesMesh = new THREE.LineSegments(geom, mat);
+      this.streamlinesMesh.renderOrder = 5;
+      this.flowArrowsGroup.add(this.streamlinesMesh);
     }
 
     _clearGroup(group) {
@@ -1135,6 +1412,7 @@
 
       const colorMode = showFullShell ? 2 : isComplex ? 1 : 0;
       const activeDecompL = this.state.focusedSubshell >= 1 ? this.state.focusedSubshell : 1;
+      this.flowTime = 0;
       const mat = new THREE.ShaderMaterial({
         vertexShader: PARTICLE_VERT,
         fragmentShader: PARTICLE_FRAG,
@@ -1155,7 +1433,13 @@
         },
         transparent: true,
         depthWrite: false,
-        blending: THREE.AdditiveBlending
+        blending: THREE.CustomBlending,
+        blendEquation: THREE.AddEquation,
+        blendSrc: THREE.SrcAlphaFactor,
+        blendDst: THREE.OneFactor,
+        blendEquationAlpha: THREE.AddEquation,
+        blendSrcAlpha: THREE.ZeroFactor,
+        blendDstAlpha: THREE.OneFactor
       });
 
       this.pointsMesh = new THREE.Points(geom, mat);
@@ -1169,6 +1453,7 @@
       this._rebuildRadialNodes();
       this._rebuildAngularNodes();
       this._rebuildIsosurface(true);
+      this._rebuildFlowArrows(sampled.positions, sampled.signs, this.currentRMax);
       this._syncVisibility();
 
       if (!this.state.lockScale && (adjustCamera || prevN !== n)) {
@@ -1199,6 +1484,19 @@
     setDisplayMode(displayMode) {
       this.state.displayMode = displayMode;
       this._rebuildIsosurface(false);
+      this._syncVisibility();
+    }
+
+    setFlowMode(flowMode) {
+      this.state.flowMode = flowMode === 'arrows' ? 'arrows' : 'particles';
+      if (this.state.flowMode === 'arrows') {
+        // Keep electron cloud positions strictly stationary (stationary state |psi|^2)
+        // while phase color evolution continues smoothly and curved streamlines glide along J
+        this.flowTime = 0;
+        if (this.pointsMesh) {
+          this.pointsMesh.material.uniforms.uFlowTime.value = 0;
+        }
+      }
       this._syncVisibility();
     }
 
@@ -1336,6 +1634,9 @@
         if (this.disposed) return;
         const w = this.container.clientWidth || 1;
         const h = this.container.clientHeight || 1;
+        if (w === this._lastW && h === this._lastH) return;
+        this._lastW = w;
+        this._lastH = h;
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
         this.renderer.setSize(w, h);
@@ -1355,22 +1656,36 @@
       requestAnimationFrame(() => this._animate());
 
       const dt = Math.min(this.clock.getDelta(), 0.05);
-      // Smoothly animate complex phase flow & differential probability current when m != 0 (single orbital only)
-      if (!this.state.showFullShell && this.state.isComplex && this.state.m !== 0 && this.state.animatePhase) {
+      // Smoothly animate complex phase wave (always evolves as e^{-iEt/hbar}) and probability current
+      if (!this.state.showFullShell && this.state.isComplex && this.state.m !== 0) {
         const mVal = this.state.m;
-        this.flowTime += dt * 0.55;
-        // Quantum time evolution e^{i(m_l*phi - omega*t)}: positive omega automatically makes m_l > 0 flow CCW and m_l < 0 flow CW!
-        this.phaseShift = (this.phaseShift + dt * 1.5) % (Math.PI * 2);
         if (this.pointsMesh) {
-          this.pointsMesh.material.uniforms.uFlowTime.value = this.flowTime;
           this.pointsMesh.material.uniforms.uMVal.value = mVal;
-          this.pointsMesh.material.uniforms.uPhaseShift.value = this.phaseShift;
         }
-        if (this.sliceMat) {
-          this.sliceMat.uniforms.uPhaseShift.value = this.phaseShift;
-        }
-        for (let i = 0; i < this.isoMaterials.length; i++) {
-          this.isoMaterials[i].uniforms.uPhaseShift.value = this.phaseShift;
+        if (this.state.animatePhase) {
+          // Quantum time evolution e^{i(m_l*phi - omega*t)}: phase color always evolves smoothly
+          this.phaseShift = (this.phaseShift + dt * 1.5) % (Math.PI * 2);
+          if (this.pointsMesh) {
+            this.pointsMesh.material.uniforms.uPhaseShift.value = this.phaseShift;
+          }
+          if (this.sliceMat) {
+            this.sliceMat.uniforms.uPhaseShift.value = this.phaseShift;
+          }
+          for (let i = 0; i < this.isoMaterials.length; i++) {
+            this.isoMaterials[i].uniforms.uPhaseShift.value = this.phaseShift;
+          }
+
+          if (this.state.flowMode === 'particles') {
+            this.flowTime += dt * 0.55;
+            if (this.pointsMesh) {
+              this.pointsMesh.material.uniforms.uFlowTime.value = this.flowTime;
+            }
+          } else {
+            this.streamTime += dt * 0.65;
+            if (this.streamlinesMesh) {
+              this.streamlinesMesh.material.uniforms.uStreamTime.value = this.streamTime;
+            }
+          }
         }
       } else if (this.pointsMesh) {
         this.pointsMesh.material.uniforms.uMVal.value = 0;
@@ -1417,6 +1732,7 @@
       this.disposed = true;
       window.removeEventListener('resize', this._onResize);
       if (this._ro) this._ro.disconnect();
+      this._clearFlowArrows();
       this.renderer.dispose();
     }
   }

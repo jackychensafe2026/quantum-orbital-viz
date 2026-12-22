@@ -50,11 +50,17 @@
       whiteGrad.appendChild(el('stop', { offset: '100%', 'stop-color': '#f8fafc', 'stop-opacity': '0.02' }));
       defs.appendChild(whiteGrad);
 
+      const negGrad = el('linearGradient', { id: 'radialNegGrad', x1: '0', y1: '0', x2: '0', y2: '1' });
+      negGrad.appendChild(el('stop', { offset: '0%', 'stop-color': '#fb7185', 'stop-opacity': '0.04' }));
+      negGrad.appendChild(el('stop', { offset: '100%', 'stop-color': '#fb7185', 'stop-opacity': '0.45' }));
+      defs.appendChild(negGrad);
+
       this.svg.appendChild(defs);
 
       this.gridGroup = el('g', { class: 'chart-grid' });
       this.subshellsGroup = el('g', { class: 'chart-subshells' });
       this.areaPath = el('path', { fill: 'url(#radialFillGrad)' });
+      this.negAreaPath = el('path', { fill: 'url(#radialNegGrad)', visibility: 'hidden' });
       this.linePath = el('path', {
         fill: 'none',
         stroke: '#38bdf8',
@@ -97,6 +103,7 @@
       this.svg.append(
         this.gridGroup,
         this.areaPath,
+        this.negAreaPath,
         this.linePath,
         this.nodesGroup,
         this.axisGroup,
@@ -121,6 +128,13 @@
       return this.pad.top + plotH - (p / this.data.maxP) * plotH;
     }
 
+    _yScaleWave(u) {
+      const plotH = this.H - this.pad.top - this.pad.bottom;
+      const zeroY = this.pad.top + plotH * 0.5;
+      const maxU = this.data.maxAbsU || 1;
+      return zeroY - (u / maxU) * (plotH * 0.45);
+    }
+
     _bindHover() {
       const hide = () => {
         this.hoverLine.setAttribute('visibility', 'hidden');
@@ -140,10 +154,19 @@
         if (!pt) return;
 
         const x = this._xScale(pt.r);
-        const y = this._yScale(pt.P);
-        const relP = Math.round((pt.P / this.data.maxP) * 100);
-        this.hoverLabel.textContent = `r = ${pt.r.toFixed(1)} a₀ (${relP}%)`;
-        this.hoverDot.setAttribute('stroke', this.mode === 'shell' ? '#f8fafc' : '#38bdf8');
+        let y;
+        if (this.mode === 'wave') {
+          const u = pt.r * pt.R;
+          y = this._yScaleWave(u);
+          const signStr = u >= 0 ? '+' : '−';
+          this.hoverLabel.textContent = `r = ${pt.r.toFixed(1)} a₀ (${signStr}${Math.abs(u).toFixed(2)})`;
+          this.hoverDot.setAttribute('stroke', u >= 0 ? '#38bdf8' : '#fb7185');
+        } else {
+          y = this._yScale(pt.P);
+          const relP = Math.round((pt.P / this.data.maxP) * 100);
+          this.hoverLabel.textContent = `r = ${pt.r.toFixed(1)} a₀ (${relP}%)`;
+          this.hoverDot.setAttribute('stroke', this.mode === 'shell' ? '#f8fafc' : '#38bdf8');
+        }
 
         this.hoverLine.setAttribute('x1', x);
         this.hoverLine.setAttribute('x2', x);
@@ -168,18 +191,55 @@
       this.overlay.addEventListener('touchend', hide);
     }
 
-    update(n, l, showFullShell, focusedSubshell) {
+    update(n, l, showFullShell, focusedSubshell, isComplex) {
       this.focusedSubshell = typeof focusedSubshell === 'number' ? focusedSubshell : -1;
-      this.mode = showFullShell ? 'shell' : 'prob';
+      this.mode = showFullShell ? 'shell' : isComplex ? 'wave' : 'prob';
       this.data = showFullShell
         ? global.HydrogenMath.getFullShellRadialDistribution(n, 260)
         : global.HydrogenMath.getRadialDistribution(n, l, 260);
       const { points, nodes, rMax } = this.data;
+      const plotH = this.H - this.pad.top - this.pad.bottom;
       const baseY = this.H - this.pad.bottom;
+      const zeroY = this.pad.top + plotH * 0.5;
 
       this.subshellsGroup.innerHTML = '';
 
-      if (true) {
+      if (this.mode === 'wave') {
+        let maxAbsU = 1e-6;
+        for (let i = 0; i < points.length; i++) {
+          const absU = Math.abs(points[i].r * points[i].R);
+          if (absU > maxAbsU) maxAbsU = absU;
+        }
+        this.data.maxAbsU = maxAbsU;
+
+        let dLine = '';
+        let dPosArea = '';
+        let dNegArea = '';
+        for (let i = 0; i < points.length; i++) {
+          const u = points[i].r * points[i].R;
+          const x = this._xScale(points[i].r).toFixed(2);
+          const y = this._yScaleWave(u).toFixed(2);
+          const yPos = this._yScaleWave(Math.max(0, u)).toFixed(2);
+          const yNeg = this._yScaleWave(Math.min(0, u)).toFixed(2);
+          dLine += i === 0 ? `M${x},${y}` : ` L${x},${y}`;
+          dPosArea += i === 0 ? `M${x},${yPos}` : ` L${x},${yPos}`;
+          dNegArea += i === 0 ? `M${x},${yNeg}` : ` L${x},${yNeg}`;
+        }
+        const xEnd = this._xScale(rMax).toFixed(2);
+        const zY = zeroY.toFixed(2);
+        dPosArea += ` L${xEnd},${zY} L${this.pad.left},${zY} Z`;
+        dNegArea += ` L${xEnd},${zY} L${this.pad.left},${zY} Z`;
+
+        this.linePath.setAttribute('d', dLine);
+        this.linePath.setAttribute('stroke', '#e2e8f0');
+        this.linePath.setAttribute('stroke-opacity', '0.95');
+        this.areaPath.setAttribute('d', dPosArea);
+        this.areaPath.setAttribute('fill', 'url(#radialFillGrad)');
+        this.areaPath.setAttribute('fill-opacity', '1');
+        this.negAreaPath.setAttribute('d', dNegArea);
+        this.negAreaPath.setAttribute('visibility', 'visible');
+      } else {
+        this.negAreaPath.setAttribute('visibility', 'hidden');
         // Build main curve paths for Probability or Full Shell mode
         let dLine = '';
         for (let i = 0; i < points.length; i++) {
@@ -292,20 +352,44 @@
         })
       );
 
-      // Horizontal guide lines
-      [0.5, 1.0].forEach((frac) => {
-        const gy = this.pad.top + (1 - frac) * (baseY - this.pad.top);
+      // Horizontal guide lines (zero baseline emphasized in wave mode)
+      if (this.mode === 'wave') {
         this.gridGroup.appendChild(
           el('line', {
             x1: this.pad.left,
-            y1: gy,
+            y1: zeroY,
             x2: this.W - this.pad.right,
-            y2: gy,
-            stroke: 'rgba(148, 163, 184, 0.12)',
+            y2: zeroY,
+            stroke: 'rgba(226, 232, 240, 0.36)',
+            'stroke-width': '1',
             'stroke-dasharray': '3,3'
           })
         );
-      });
+        const zeroLbl = el('text', {
+          x: this.pad.left - 5,
+          y: zeroY + 3,
+          fill: '#94a3b8',
+          'font-size': '9',
+          'text-anchor': 'end',
+          'font-family': 'JetBrains Mono, monospace'
+        });
+        zeroLbl.textContent = '0';
+        this.axisGroup.appendChild(zeroLbl);
+      } else {
+        [0.5, 1.0].forEach((frac) => {
+          const gy = this.pad.top + (1 - frac) * (baseY - this.pad.top);
+          this.gridGroup.appendChild(
+            el('line', {
+              x1: this.pad.left,
+              y1: gy,
+              x2: this.W - this.pad.right,
+              y2: gy,
+              stroke: 'rgba(148, 163, 184, 0.12)',
+              'stroke-dasharray': '3,3'
+            })
+          );
+        });
+      }
 
       // X ticks
       const tickCount = 4;
@@ -332,12 +416,12 @@
         'font-size': '10',
         'font-family': 'JetBrains Mono, monospace'
       });
-      yLabel.textContent = 'P(r)';
+      yLabel.textContent = this.mode === 'wave' ? 'u(r)' : 'P(r)';
       this.axisGroup.appendChild(yLabel);
 
       // Radial node markers
       this.nodesGroup.innerHTML = '';
-      const nodeMarkerY = baseY;
+      const nodeMarkerY = this.mode === 'wave' ? zeroY : baseY;
       nodes.forEach((rNode) => {
         const nx = this._xScale(rNode);
         this.nodesGroup.appendChild(

@@ -32,7 +32,8 @@
     showAxes: true,
     lockScale: true,
     autoRotate: true,
-    particleCount: 32000
+    particleCount: 32000,
+    flowMode: 'particles' // 'particles' | 'arrows'
   };
 
   let scene = null;
@@ -375,6 +376,11 @@
           state.focusedSubshell >= 0
             ? `已聚焦 ${n}${window.HydrogenMath.SUBSHELL_LETTERS[state.focusedSubshell]}（再點取消）`
             : '白線 = 總和 · 點擊虛線聚焦副殼層';
+      } else if (isComplex) {
+        chartTitle.innerHTML = '徑向波函數 u<sub>nl</sub>(r) = r R<sub>nl</sub>(r)';
+        chartLegend.className = 'node-dot-legend';
+        chartLegend.style.color = '';
+        chartLegend.textContent = '青正 / 橘負 · 黃點 = 節點';
       } else {
         chartTitle.innerHTML = '徑向機率分佈 P(r) = 4πr²|R<sub>nl</sub>(r)|²';
         chartLegend.className = 'node-dot-legend';
@@ -386,6 +392,12 @@
     // Mode segmented buttons
     $('mode-real-btn').classList.toggle('active', !isComplex);
     $('mode-complex-btn').classList.toggle('active', isComplex);
+
+    // Complex flow presentation toggle chip inside bottom-left legend pill
+    const flowToggleBtn = $('flow-stream-toggle');
+    if (flowToggleBtn) {
+      flowToggleBtn.classList.toggle('active', state.flowMode === 'arrows');
+    }
 
     // Sync Common Orbitals preset highlight
     document.querySelectorAll('.preset-btn').forEach((btn) => {
@@ -467,7 +479,8 @@
             displayMode: state.displayMode,
             isoProb: state.isoProb,
             sliceMode: state.sliceMode,
-            particleCount: state.particleCount
+            particleCount: state.particleCount,
+            flowMode: state.flowMode
           },
           adjustCamera
         );
@@ -498,7 +511,7 @@
     scene.setFocusedSubshell(state.focusedSubshell);
     updateSpinUI();
     updateInfoPanel();
-    radialChart.update(state.n, state.l, state.showFullShell, state.focusedSubshell, false);
+    radialChart.update(state.n, state.l, state.showFullShell, state.focusedSubshell, state.isComplex);
   }
 
   function onStateChanged(adjustCamera) {
@@ -510,7 +523,7 @@
     renderQuantumButtons();
     updateSpinUI();
     updateInfoPanel();
-    radialChart.update(state.n, state.l, state.showFullShell, state.focusedSubshell, false);
+    radialChart.update(state.n, state.l, state.showFullShell, state.focusedSubshell, state.isComplex);
     scheduleOrbitalRender(adjustCamera);
   }
 
@@ -565,8 +578,31 @@
       state.isComplex = true;
       state.showFullShell = false;
       state.focusedSubshell = -1;
+      if (state.flowMode === 'arrows' && state.autoRotate) {
+        state.autoRotate = false;
+        if (scene) scene.setAutoRotate(false);
+        const autoBtn = $('auto-rotate-btn');
+        if (autoBtn) autoBtn.classList.remove('active');
+      }
       onStateChanged(false);
     });
+
+    // Complex probability current flow toggle chip (particles vs curved streamlines)
+    const flowToggleBtn = $('flow-stream-toggle');
+    if (flowToggleBtn) {
+      flowToggleBtn.addEventListener('click', () => {
+        const nextMode = state.flowMode === 'arrows' ? 'particles' : 'arrows';
+        state.flowMode = nextMode;
+        if (nextMode === 'arrows' && state.autoRotate) {
+          state.autoRotate = false;
+          if (scene) scene.setAutoRotate(false);
+          const autoBtn = $('auto-rotate-btn');
+          if (autoBtn) autoBtn.classList.remove('active');
+        }
+        if (scene) scene.setFlowMode(nextMode);
+        updateInfoPanel();
+      });
+    }
 
     // 3D display mode selector (cloud / iso / both)
     document.querySelectorAll('[data-display]').forEach((btn) => {
@@ -789,8 +825,8 @@
 
         const showCopiedToast = () => {
           if (geminiToast) {
-            geminiToast.textContent = '✓ 已複製目前軌域提問！進入 Gemini 後直接貼上即可發問';
-            setTimeout(() => { geminiToast.textContent = ''; }, 4500);
+            geminiToast.textContent = '✓ 已複製目前軌域提問！請在 Gemini 對話框按 Ctrl+V（⌘+V）貼上發問';
+            setTimeout(() => { geminiToast.textContent = ''; }, 6000);
           }
         };
 

@@ -121,11 +121,10 @@ html, body {
   font-family: var(--font-mono);
   font-size: 0.88rem;
   color: var(--text-secondary);
-  background: rgba(12, 18, 34, 0.72);
+  background: rgba(12, 18, 34, 0.90);
   border: 1px solid var(--border-subtle);
   padding: 4px 10px;
   border-radius: 999px;
-  backdrop-filter: blur(8px);
 }
 
 .hud-spin {
@@ -139,7 +138,6 @@ html, body {
   padding: 2px 9px;
   border-radius: 999px;
   border: 1px solid transparent;
-  backdrop-filter: blur(8px);
 }
 
 .spin-badge.up {
@@ -165,7 +163,7 @@ html, body {
 }
 
 .tool-btn {
-  background: rgba(12, 18, 34, 0.78);
+  background: rgba(12, 18, 34, 0.90);
   color: var(--text-secondary);
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
@@ -173,7 +171,6 @@ html, body {
   font-size: 0.8rem;
   font-family: var(--font-sans);
   cursor: pointer;
-  backdrop-filter: blur(8px);
   transition: all 0.16s ease;
 }
 
@@ -196,11 +193,10 @@ html, body {
   left: 20px;
   z-index: 12;
   pointer-events: auto;
-  background: rgba(12, 18, 34, 0.82);
+  background: rgba(11, 17, 32, 0.92);
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
   padding: 7px 9px;
-  backdrop-filter: blur(10px);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -299,11 +295,10 @@ html, body {
 .hud-radial-card {
   pointer-events: auto;
   width: 340px;
-  background: rgba(12, 18, 34, 0.84);
+  background: rgba(11, 17, 32, 0.92);
   border: 1px solid var(--border-subtle);
   border-radius: 14px;
   padding: 9px 11px 8px;
-  backdrop-filter: blur(10px);
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -436,13 +431,12 @@ html, body {
   display: flex;
   align-items: center;
   gap: 12px;
-  background: rgba(12, 18, 34, 0.78);
+  background: rgba(11, 17, 32, 0.90);
   border: 1px solid var(--border-subtle);
   padding: 6px 12px;
   border-radius: 999px;
   font-size: 0.78rem;
   color: var(--text-secondary);
-  backdrop-filter: blur(8px);
 }
 
 .legend-item {
@@ -545,6 +539,35 @@ html, body {
   box-shadow: 0 0 10px rgba(250, 204, 21, 0.22);
 }
 
+.flow-toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  margin-left: 2px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  background: rgba(56, 189, 248, 0.09);
+  color: #bae6fd;
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.flow-toggle-chip:hover {
+  background: rgba(56, 189, 248, 0.2);
+  color: #ffffff;
+}
+
+.flow-toggle-chip.active {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: rgba(125, 211, 252, 0.9);
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.28);
+}
+
 .legend-decompose-row {
   flex-wrap: wrap;
   max-width: 340px;
@@ -593,11 +616,10 @@ html, body {
   right: 18px;
   z-index: 15;
   pointer-events: auto;
-  background: rgba(12, 18, 34, 0.84);
+  background: rgba(11, 17, 32, 0.92);
   border: 1px solid var(--border-subtle);
   border-radius: 14px;
   padding: 8px 10px 9px;
-  backdrop-filter: blur(10px);
   display: flex;
   flex-direction: column;
   align-items: center;
