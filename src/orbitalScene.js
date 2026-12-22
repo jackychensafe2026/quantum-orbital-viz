@@ -414,7 +414,7 @@
       // 1) Avoids Windows DWM MPO hardware-overlay dark flicker caused by alpha:false
       // 2) Avoids cross-GPU PCIe copy flicker caused by powerPreference:'high-performance'
       // 3) Ensures valid premultiplied alpha (A = 1.0 everywhere) so Chromium never bright-flashes
-      this.renderer.setClearColor(0x080d1a, 1.0);
+      this.renderer.setClearColor(0x03050a, 1.0);
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       this.renderer.setSize(w, h);
       this._lastW = w;

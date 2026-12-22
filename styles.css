@@ -1,5 +1,5 @@
 :root {
-  --bg-deep: #060913;
+  --bg-deep: #03050a;
   --bg-panel: #0c1222;
   --bg-card: rgba(18, 27, 48, 0.78);
   --bg-hover: rgba(56, 189, 248, 0.14);
@@ -49,7 +49,7 @@ html, body {
   flex: 1 1 67%;
   min-width: 0;
   height: 100%;
-  background: radial-gradient(circle at 48% 46%, #111a33 0%, #060913 74%);
+  background: radial-gradient(circle at 48% 46%, #080d18 0%, #03050a 74%);
   overflow: hidden;
 }
 
