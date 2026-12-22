@@ -856,9 +856,42 @@
     // Mobile drawer toggle
     const panel = $('control-panel');
     const mobileToggle = $('mobile-panel-toggle');
-    mobileToggle.addEventListener('click', () => {
-      const open = panel.classList.toggle('mobile-open');
+    const setMobilePanelOpen = (open) => {
+      panel.classList.toggle('mobile-open', open);
       mobileToggle.textContent = open ? '✕ 關閉控制面板' : '⚙ 開啟量子數面板';
+      if (scene) {
+        const sheetW = open ? (panel.getBoundingClientRect().width || window.innerWidth * 0.70) : 0;
+        scene.setMobileSheetOpen(open, sheetW);
+      }
+    };
+
+    mobileToggle.addEventListener('click', () => {
+      setMobilePanelOpen(!panel.classList.contains('mobile-open'));
+    });
+
+    // Close mobile drawer when tapping outside (ignore drag-rotations on the 3D canvas)
+    let downX = 0;
+    let downY = 0;
+    let downOutside = false;
+    document.addEventListener('pointerdown', (e) => {
+      if (!panel.classList.contains('mobile-open')) {
+        downOutside = false;
+        return;
+      }
+      if (panel.contains(e.target) || mobileToggle.contains(e.target)) {
+        downOutside = false;
+        return;
+      }
+      downOutside = true;
+      downX = e.clientX;
+      downY = e.clientY;
+    });
+    document.addEventListener('pointerup', (e) => {
+      if (!downOutside) return;
+      downOutside = false;
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) < 8) {
+        setMobilePanelOpen(false);
+      }
     });
   }
 

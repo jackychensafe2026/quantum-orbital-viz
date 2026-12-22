@@ -86,8 +86,9 @@
       gl_Position = projectionMatrix * mvPosition;
 
       float dist = max(1.0, -mvPosition.z);
-      // Scale-invariant fine point size relative to orbital radius uRMax
-      gl_PointSize = clamp((uPointSize * uPixelRatio * uRMax * 1.28) / dist, 1.35, 10.0);
+      // Scale-invariant fine point size relative to orbital radius uRMax (allow higher cap on high-DPR mobile screens)
+      float maxPt = max(10.0, 6.5 * uPixelRatio);
+      gl_PointSize = clamp((uPointSize * uPixelRatio * uRMax * 1.28) / dist, 1.35, maxPt);
     }
   `;
 
@@ -99,6 +100,7 @@
     uniform vec3 uDecomposeColors[9];
     uniform float uPhaseShift;
     uniform float uOpacity;
+    uniform float uCloudBoost;
     uniform int uSliceMode;
 
     varying float vPhase;
@@ -162,7 +164,8 @@
       }
 
       float sliceDim = uSliceMode == 0 ? 1.0 : 0.48;
-      gl_FragColor = vec4(color, min(1.0, glow * uOpacity * sliceDim * focusDim));
+      vec3 boostedColor = min(vec3(1.0), color * uCloudBoost);
+      gl_FragColor = vec4(boostedColor, min(1.0, glow * uOpacity * sliceDim * focusDim * uCloudBoost));
     }
   `;
 
@@ -381,6 +384,10 @@
       this.streamTime = 0;
       this.clock = new THREE.Clock();
       this.disposed = false;
+      this._mobileSheetOffset = 0;
+      this._targetSheetOffset = 0;
+      this._mobileZoomScale = 1.0;
+      this._targetZoomScale = 1.0;
 
       this._initRenderer();
       this._initScene();
@@ -1429,6 +1436,7 @@
           uMVal: { value: !showFullShell && isComplex ? m : 0 },
           uRMax: { value: this.state.lockScale ? this.lockedRMax : this.currentRMax },
           uOpacity: { value: Math.min(0.95, 0.66 + (n - 1) * 0.07) },
+          uCloudBoost: { value: this._getMobileCloudBoost() },
           uSliceMode: { value: this._sliceModeToInt(sliceMode) }
         },
         transparent: true,
@@ -1605,7 +1613,7 @@
     }
 
     fitCameraToOrbital(resetAngle) {
-      const dist = this.currentRMax * 2.85;
+      const dist = this.currentRMax * 2.85 * (this._mobileZoomScale || 1.0);
       if (resetAngle) {
         this.camera.position.set(dist * 0.62, dist * 0.45, dist * 0.72);
         this.controls.target.set(0, 0, 0);
@@ -1626,7 +1634,31 @@
         this.controls.minDistance = this.currentRMax * 0.45;
         this.controls.maxDistance = this.currentRMax * 6.5;
       }
+      this._applyCameraViewOffset();
       this.controls.update();
+    }
+
+    _applyCameraViewOffset() {
+      const w = this.container.clientWidth || 1;
+      const h = this.container.clientHeight || 1;
+      if (this._mobileSheetOffset > 0 && w <= 900) {
+        // Positive X view offset shifts the frustum right so the orbital appears centered in the left visible area
+        // while keeping OrbitControls rotation centered exactly on the nucleus.
+        this.camera.setViewOffset(w, h, Math.round(this._mobileSheetOffset * 0.48), 0, w, h);
+      } else {
+        this.camera.clearViewOffset();
+      }
+      this.camera.updateProjectionMatrix();
+    }
+
+    setMobileSheetOpen(open, sheetSizePx) {
+      this._targetSheetOffset = open ? Math.max(0, sheetSizePx || 0) : 0;
+      this._targetZoomScale = open ? 1.65 : 1.0;
+    }
+
+    _getMobileCloudBoost() {
+      const w = this.container.clientWidth || window.innerWidth || 1000;
+      return w <= 640 ? 1.32 : 1.0;
     }
 
     _bindResize() {
@@ -1638,10 +1670,11 @@
         this._lastW = w;
         this._lastH = h;
         this.camera.aspect = w / h;
-        this.camera.updateProjectionMatrix();
+        this._applyCameraViewOffset();
         this.renderer.setSize(w, h);
         if (this.pointsMesh) {
           this.pointsMesh.material.uniforms.uPixelRatio.value = this.renderer.getPixelRatio();
+          this.pointsMesh.material.uniforms.uCloudBoost.value = this._getMobileCloudBoost();
         }
       };
       window.addEventListener('resize', this._onResize);
@@ -1704,6 +1737,35 @@
         if (this.spinHalo.visible) {
           const dir = this.spinVisualState.ms > 0 ? 1 : -1;
           this.spinHalo.rotation.z += dt * 1.4 * dir;
+        }
+      }
+
+      // Smoothly animate mobile bottom-sheet camera pan (viewOffset) & zoom transition
+      const dOffset = this._targetSheetOffset - this._mobileSheetOffset;
+      const dZoom = this._targetZoomScale - this._mobileZoomScale;
+      if (Math.abs(dOffset) > 0.25 || Math.abs(dZoom) > 0.001) {
+        const smooth = 1 - Math.exp(-dt * 11.5);
+        if (Math.abs(dOffset) > 0.25) {
+          this._mobileSheetOffset += dOffset * smooth;
+        } else {
+          this._mobileSheetOffset = this._targetSheetOffset;
+        }
+        this._applyCameraViewOffset();
+
+        if (Math.abs(dZoom) > 0.001) {
+          const prevZoom = this._mobileZoomScale;
+          const nextZoom = prevZoom + dZoom * smooth;
+          this._mobileZoomScale = nextZoom;
+          const ratio = nextZoom / prevZoom;
+          const offset = this.camera.position.clone().sub(this.controls.target);
+          const targetLen = Math.max(
+            this.controls.minDistance,
+            Math.min(this.controls.maxDistance, offset.length() * ratio)
+          );
+          offset.setLength(targetLen);
+          this.camera.position.copy(this.controls.target).add(offset);
+        } else {
+          this._mobileZoomScale = this._targetZoomScale;
         }
       }
 
